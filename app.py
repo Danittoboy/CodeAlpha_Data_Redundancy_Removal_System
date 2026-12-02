@@ -16,7 +16,7 @@ from flask import (
 
 app = Flask(__name__)
 
-# Load the secret key from the environment variable
+# Security configuration
 app.secret_key = os.environ.get("SECRET_KEY")
 
 if not app.secret_key:
@@ -24,7 +24,7 @@ if not app.secret_key:
         "SECRET_KEY is missing. Set it in your terminal before running the app."
     )
 
-# Use the project folder as the database location
+# Database location
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 DATABASE = os.path.join(BASE_DIR, "records.db")
 
@@ -36,7 +36,7 @@ def connect_db():
     return connection
 
 
-# Create database tables without deleting existing records
+# Create database tables
 def create_table():
     with connect_db() as connection:
 
@@ -68,7 +68,6 @@ def create_table():
 
 # Generate a unique fingerprint
 def generate_fingerprint(name, email):
-
     data = {
         "name": name.strip().lower(),
         "email": email.strip().lower()
@@ -81,7 +80,6 @@ def generate_fingerprint(name, email):
 
 # Get dashboard statistics
 def get_dashboard_data():
-
     with connect_db() as connection:
 
         total = connection.execute(
@@ -99,11 +97,9 @@ def get_dashboard_data():
     }
 
 
-# Display dashboard and database records
+# Display records, dashboard and messages
 def show_result():
-
     with connect_db() as connection:
-
         records = connection.execute(
             "SELECT * FROM records ORDER BY id DESC"
         ).fetchall()
@@ -133,7 +129,6 @@ def home():
 # Add and validate records
 @app.route("/add", methods=["POST"])
 def add_record():
-
     name = request.form.get("name", "").strip()
     email = request.form.get("email", "").strip().lower()
     phone = request.form.get("phone", "").strip()
@@ -154,14 +149,13 @@ def add_record():
 
     with connect_db() as connection:
 
-        # Detect exact duplicate records
+        # Check for exact duplicates
         existing = connection.execute(
             "SELECT id FROM records WHERE fingerprint = ?",
             (fingerprint,)
         ).fetchone()
 
         if existing:
-
             connection.execute("""
                 UPDATE statistics
                 SET duplicate_attempts = duplicate_attempts + 1
@@ -177,12 +171,15 @@ def add_record():
 
         # Check for similar names
         similar = connection.execute(
-            "SELECT id FROM records "
-            "WHERE lower(trim(name)) = ? LIMIT 1",
+            """
+            SELECT id FROM records
+            WHERE lower(trim(name)) = ?
+            LIMIT 1
+            """,
             (name.lower(),)
         ).fetchone()
 
-        # Save the new unique record
+        # Save the unique record
         connection.execute("""
             INSERT INTO records
             (name, email, phone, fingerprint, created_at)
@@ -196,15 +193,12 @@ def add_record():
         ))
 
     if similar:
-
         flash(
             "Unique record saved, but a similar name exists. "
             "Please review it to avoid a false positive.",
             "review"
         )
-
     else:
-
         flash(
             "New verified record saved successfully!",
             "success"
@@ -216,7 +210,6 @@ def add_record():
 # Delete records
 @app.route("/delete/<int:record_id>", methods=["POST"])
 def delete_record(record_id):
-
     with connect_db() as connection:
 
         result = connection.execute(
@@ -225,7 +218,6 @@ def delete_record(record_id):
         )
 
         if result.rowcount > 0:
-
             connection.execute("""
                 UPDATE statistics
                 SET deleted_records = deleted_records + 1
@@ -233,9 +225,7 @@ def delete_record(record_id):
             """)
 
             flash("Record deleted successfully!", "success")
-
         else:
-
             flash("Record not found.", "error")
 
     return redirect(url_for("home"))
@@ -247,10 +237,10 @@ def health():
     return {"status": "running"}
 
 
-# Initialize the database
+# Initialize database
 create_table()
 
 
 # Run application locally
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=False)
